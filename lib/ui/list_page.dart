@@ -336,6 +336,29 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
     });
   }
 
+  void _deleteCheckedItems() async {
+    final futures = <Future<int>>[];
+    for (final listItemUI in listItems!) {
+      if (listItemUI.state != ListItemState.checked) continue;
+
+      setState(() {
+        listItemUI.state = ListItemState.loading;
+      });
+      final future = openTonicAPI.deleteListItem(
+        widget.listId,
+        listItemUI.listItem.id,
+      );
+      futures.add(future);
+    }
+    await Future.wait(futures);
+
+    setState(() {
+      listItems!.removeWhere(
+        (listItemUI) => listItemUI.state == ListItemState.loading,
+      );
+    });
+  }
+
   @override
   Future<void> onErrorRefresh() async {
     return initStateAsync(context);
@@ -349,43 +372,71 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
         actions: () {
           if (list.owner != user) return null;
           return [
-            IconButton(
-              onPressed: () async {
-                final result = await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ListCategoriesPage(listId: widget.listId),
+            MenuAnchor(
+              menuChildren: [
+                MenuItemButton(
+                  leadingIcon: Icon(Icons.format_list_numbered),
+                  onPressed: () async {
+                    final result = await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) =>
+                            ListCategoriesPage(listId: widget.listId),
+                      ),
+                    );
+
+                    if (!result) return;
+
+                    setState(() {
+                      pageState = PageState.loading();
+                    });
+                    setState(() {
+                      initStateAsync(context);
+                    });
+                  },
+                  child: Text("Categories"),
+                ),
+                MenuItemButton(
+                  leadingIcon: Icon(
+                    Icons.delete,
+                    color: ColorScheme.of(context).error,
                   ),
+                  onPressed: _deleteCheckedItems,
+                  child: Text("Delete checked items"),
+                ),
+
+                MenuItemButton(
+                  leadingIcon: Icon(Icons.settings),
+                  onPressed: () async {
+                    final result = await Navigator.of(context).push(
+                      MaterialPageRoute(
+                        builder: (_) => ListSettingsPage(listId: widget.listId),
+                      ),
+                    );
+
+                    if (!result) return;
+
+                    setState(() {
+                      pageState = PageState.loading();
+                    });
+                    setState(() async {
+                      initStateAsync(context);
+                    });
+                  },
+                  child: Text("Settings"),
+                ),
+              ],
+              builder: (_, MenuController controller, Widget? child) {
+                return IconButton(
+                  onPressed: () {
+                    if (controller.isOpen) {
+                      controller.close();
+                    } else {
+                      controller.open();
+                    }
+                  },
+                  icon: const Icon(Icons.more_vert),
                 );
-
-                if (!result) return;
-
-                setState(() {
-                  pageState = PageState.loading();
-                });
-                setState(() {
-                  initStateAsync(context);
-                });
               },
-              icon: Icon(Icons.format_list_numbered),
-            ),
-            IconButton(
-              onPressed: () async {
-                final result = await Navigator.of(context).push(
-                  MaterialPageRoute(
-                    builder: (_) => ListSettingsPage(listId: widget.listId),
-                  ),
-                );
-
-                if (!result) return;
-
-                setState(() {
-                  pageState = PageState.loading();
-                });
-                setState(() async {
-                  initStateAsync(context);
-                });
-              },
-              icon: Icon(Icons.settings),
             ),
           ];
         }(),
