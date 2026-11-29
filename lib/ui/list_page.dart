@@ -97,6 +97,10 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
   }
 
   Future<void> initStateAsync(BuildContext context) async {
+    setState(() {
+      listItems = null;
+      categories = null;
+    });
     final prefs = await SharedPreferences.getInstance();
     user = prefs.getString("username");
     openTonicAPI = await OpenTonicAPI.fromSharedPrefs();

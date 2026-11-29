@@ -20,6 +20,7 @@ flutter_launcher_icons:
 
   web:
     generate: true
+    image_path: "icons/opentonic.png"
 
   windows:
     generate: true
