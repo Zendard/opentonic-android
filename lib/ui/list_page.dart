@@ -25,10 +25,7 @@ class ListItemUI {
 
   ListItemUI({required this.listItem, required this.state});
 
-  static Future<ListItemUI> fromListItem(
-    int listId,
-    OpenTonicListItem listItem,
-  ) async {
+  static ListItemUI fromListItem(int listId, OpenTonicListItem listItem) {
     final state = listItem.checked
         ? ListItemState.checked
         : ListItemState.unchecked;
@@ -116,10 +113,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
       if (!context.mounted) return;
 
       for (var listItem in localListItems) {
-        final listItemUI = await ListItemUI.fromListItem(
-          widget.listId,
-          listItem,
-        );
+        final listItemUI = ListItemUI.fromListItem(widget.listId, listItem);
         listItemsUI.add(listItemUI);
       }
       listItems = listItemsUI;
@@ -265,7 +259,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
                     listItemUI.listItem.id,
                   );
 
-                  final localListItemUI = await ListItemUI.fromListItem(
+                  final localListItemUI = ListItemUI.fromListItem(
                     widget.listId,
                     listItem,
                   );
@@ -302,7 +296,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
                             listItemUI.listItem.id,
                           );
 
-                          final localListItemUI = await ListItemUI.fromListItem(
+                          final localListItemUI = ListItemUI.fromListItem(
                             widget.listId,
                             listItem,
                           );
@@ -330,19 +324,15 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
       listItemUI.state = ListItemState.loading;
     });
 
-    await openTonicAPI.updateListItem(
+    final newListItem = await openTonicAPI.updateListItem(
       widget.listId,
       listItemUI.listItem.id,
       !listItemUI.listItem.checked,
     );
 
     setState(() {
-      listItemUI.state = !listItemUI.listItem.checked
-          ? ListItemState.checked
-          : ListItemState.unchecked;
-
       listItems!.removeAt(listItemIndex);
-      listItems!.add(listItemUI);
+      listItems!.add(ListItemUI.fromListItem(widget.listId, newListItem));
     });
   }
 
