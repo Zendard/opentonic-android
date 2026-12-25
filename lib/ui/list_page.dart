@@ -476,6 +476,9 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
             }
             List<Widget> list = List.empty(growable: true);
             for (var i = 0; i < listItems!.length; i++) {
+              final nameRaw = listItems![i].listItem.name;
+              // Capitalize name
+              final name = nameRaw[0].toUpperCase() + nameRaw.substring(1);
               list.add(
                 Dismissible(
                   key: ValueKey(listItems![i].listItem.id),
@@ -516,7 +519,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
                   child: ListTile(
                     title: GestureDetector(
                       onTap: () => _showListItemBottomSheet(i),
-                      child: Text(listItems![i].listItem.name),
+                      child: Text(name),
                     ),
                     leading: SizedBox.square(
                       dimension: 16,
