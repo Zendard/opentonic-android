@@ -64,32 +64,26 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
 
   @override
   AppBar buildAppBar(BuildContext context) {
-    if (!kIsWeb) {
-      return AppBar(
-        title: const Text("OpenTonic"),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.settings),
-            onPressed: () async {
-              final changed =
-                  await Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (context) => const SettingsPage(),
-                    ),
-                  ) ??
-                  false;
+    return AppBar(
+      title: const Text("OpenTonic"),
+      actions: [
+        IconButton(
+          icon: Icon(Icons.settings),
+          onPressed: () async {
+            final changed =
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (context) => const SettingsPage()),
+                ) ??
+                false;
 
-              if (changed) {
-                refreshLists();
-              }
-            },
-          ),
-        ],
-      );
-    } else {
-      return AppBar(title: Text("OpenTonic"));
-    }
+            if (changed) {
+              refreshLists();
+            }
+          },
+        ),
+      ],
+    );
   }
 
   @override
