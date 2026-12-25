@@ -1,6 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:opentonic/main.dart';
 import 'package:opentonic/net.dart';
+import 'package:opentonic/ui/list_page.dart';
+
+import 'dart:collection';
 
 class AddListItemPage extends StatefulWidget {
   final int listId;
@@ -18,13 +21,31 @@ class _AddListItemPageState extends State<AddListItemPage>
   var changed = false;
   var addingListItem = false;
   late List<OpenTonicProduct> suggestions = List.empty();
+  late Map<int, CategoryUI> categories = HashMap();
 
   @override
   void initState() {
     super.initState();
-    () async {
-      openTonicAPI = await OpenTonicAPI.fromSharedPrefs();
-    }();
+    initStateAsync(context).catchError((e) {
+      setState(() {
+        pageState = PageState.error(e);
+      });
+    });
+  }
+
+  Future<void> initStateAsync(BuildContext context) async {
+    openTonicAPI = await OpenTonicAPI.fromSharedPrefs();
+    final categoriesLocal = await openTonicAPI.getCategories(widget.listId);
+    if (!context.mounted) return;
+    final colorScheme = ColorScheme.of(context);
+
+    for (var category in categoriesLocal) {
+      categories[category.id] = await CategoryUI.fromCategory(
+        category,
+        colorScheme.primary,
+        openTonicAPI,
+      );
+    }
   }
 
   Future<OpenTonicListItem> addListItem(String listItemName, int listId) async {
@@ -108,6 +129,15 @@ class _AddListItemPageState extends State<AddListItemPage>
                           child: ListTile(
                             title: Text(product.name),
                             leading: Icon(Icons.add),
+                            trailing: SizedBox.square(
+                              dimension: 32,
+                              child: () {
+                                final category = categories[product.categoryId];
+                                return (category == null)
+                                    ? Icon(Icons.category)
+                                    : category.icon;
+                              }(),
+                            ),
                           ),
                         ),
                       )
