@@ -241,85 +241,91 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
       context: context,
       builder: (context) => SimpleDialog(
         title: Text("Choose a category"),
-        children: categories!.values
-            .map(
-              (categoryUI) => SimpleDialogOption(
-                onPressed: () async {
-                  if (!context.mounted) return;
-                  Navigator.of(context).pop();
-                  Navigator.of(context).pop();
+        children: () {
+          var categoriesList = categories!.values.toList();
+          categoriesList.sort(
+            (a, b) => a.category.orderIndex.compareTo(b.category.orderIndex),
+          );
+          return categoriesList
+              .map(
+                (categoryUI) => SimpleDialogOption(
+                  onPressed: () async {
+                    if (!context.mounted) return;
+                    Navigator.of(context).pop();
+                    Navigator.of(context).pop();
 
-                  setState(() {
-                    listItems![listItemIndex].state = ListItemState.loading;
-                  });
+                    setState(() {
+                      listItems![listItemIndex].state = ListItemState.loading;
+                    });
 
-                  await openTonicAPI.updateProduct(
-                    widget.listId,
-                    listItemUI.listItem.productId,
-                    null,
-                    categoryUI.category.id,
-                  );
+                    await openTonicAPI.updateProduct(
+                      widget.listId,
+                      listItemUI.listItem.productId,
+                      null,
+                      categoryUI.category.id,
+                    );
 
-                  final listItem = await openTonicAPI.getListItem(
-                    widget.listId,
-                    listItemUI.listItem.id,
-                  );
+                    final listItem = await openTonicAPI.getListItem(
+                      widget.listId,
+                      listItemUI.listItem.id,
+                    );
 
-                  final localListItemUI = ListItemUI.fromListItem(
-                    widget.listId,
-                    listItem,
-                  );
+                    final localListItemUI = ListItemUI.fromListItem(
+                      widget.listId,
+                      listItem,
+                    );
 
-                  setState(() {
-                    listItems![listItemIndex] = localListItemUI;
-                  });
-                },
-                child: Row(
-                  spacing: 16,
-                  children: [
-                    SizedBox.square(
-                      dimension: 48,
-                      child: IconButton.filledTonal(
-                        onPressed: () async {
-                          if (!context.mounted) return;
-                          Navigator.of(context).pop();
-                          Navigator.of(context).pop();
+                    setState(() {
+                      listItems![listItemIndex] = localListItemUI;
+                    });
+                  },
+                  child: Row(
+                    spacing: 16,
+                    children: [
+                      SizedBox.square(
+                        dimension: 48,
+                        child: IconButton.filledTonal(
+                          onPressed: () async {
+                            if (!context.mounted) return;
+                            Navigator.of(context).pop();
+                            Navigator.of(context).pop();
 
-                          setState(() {
-                            listItems![listItemIndex].state =
-                                ListItemState.loading;
-                          });
+                            setState(() {
+                              listItems![listItemIndex].state =
+                                  ListItemState.loading;
+                            });
 
-                          await openTonicAPI.updateProduct(
-                            widget.listId,
-                            listItemUI.listItem.productId,
-                            null,
-                            categoryUI.category.id,
-                          );
+                            await openTonicAPI.updateProduct(
+                              widget.listId,
+                              listItemUI.listItem.productId,
+                              null,
+                              categoryUI.category.id,
+                            );
 
-                          final listItem = await openTonicAPI.getListItem(
-                            widget.listId,
-                            listItemUI.listItem.id,
-                          );
+                            final listItem = await openTonicAPI.getListItem(
+                              widget.listId,
+                              listItemUI.listItem.id,
+                            );
 
-                          final localListItemUI = ListItemUI.fromListItem(
-                            widget.listId,
-                            listItem,
-                          );
+                            final localListItemUI = ListItemUI.fromListItem(
+                              widget.listId,
+                              listItem,
+                            );
 
-                          setState(() {
-                            listItems![listItemIndex] = localListItemUI;
-                          });
-                        },
-                        icon: categoryUI.icon,
+                            setState(() {
+                              listItems![listItemIndex] = localListItemUI;
+                            });
+                          },
+                          icon: categoryUI.icon,
+                        ),
                       ),
-                    ),
-                    Text(categoryUI.category.name),
-                  ],
+                      Text(categoryUI.category.name),
+                    ],
+                  ),
                 ),
-              ),
-            )
-            .toList(),
+              )
+              .toList();
+        }(),
       ),
     );
   }
