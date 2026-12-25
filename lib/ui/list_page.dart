@@ -128,6 +128,8 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
 
     () async {
       final localCategories = await openTonicAPI.getCategories(widget.listId);
+      localCategories.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+
       HashMap<int, CategoryUI> categoriesUI = HashMap();
       if (!context.mounted) return;
       final colorScheme = ColorScheme.of(context);
