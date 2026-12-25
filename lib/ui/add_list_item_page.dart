@@ -100,7 +100,7 @@ class _AddListItemPageState extends State<AddListItemPage>
                       .map(
                         (product) => GestureDetector(
                           onTap: () {
-                            addListItem(itemNameController.text, widget.listId);
+                            addListItem(product.name, widget.listId);
                             itemNameController.clear();
                             updateSuggestions(widget.listId, "");
                             itemNameFocusNode.requestFocus();
