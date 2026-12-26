@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'main.dart';
 
@@ -14,6 +15,17 @@ enum NetworkStatus { error, changed, unChanged, loading }
 bool networkStatusIsSuccess(NetworkStatus networkStatus) {
   return networkStatus == NetworkStatus.changed ||
       networkStatus == NetworkStatus.unChanged;
+}
+
+Widget networkStatusWidget(NetworkStatus networkStatus) {
+  return SizedBox.square(
+    dimension: 32,
+    child: switch (networkStatus) {
+      NetworkStatus.loading => CircularProgressIndicator(),
+      NetworkStatus.unChanged || NetworkStatus.changed => Icon(Icons.cloud),
+      NetworkStatus.error => Icon(Icons.cloud_off),
+    },
+  );
 }
 
 class RequestResult<dataType> {

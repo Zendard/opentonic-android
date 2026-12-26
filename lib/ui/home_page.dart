@@ -76,18 +76,7 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
     return AppBar(
       title: Row(
         spacing: 16,
-        children: [
-          const Text("OpenTonic"),
-          SizedBox.square(
-            dimension: 32,
-            child: switch (networkStatus) {
-              NetworkStatus.loading => CircularProgressIndicator(),
-              NetworkStatus.unChanged ||
-              NetworkStatus.changed => Icon(Icons.cloud),
-              NetworkStatus.error => Icon(Icons.cloud_off),
-            },
-          ),
-        ],
+        children: [const Text("OpenTonic"), networkStatusWidget(networkStatus)],
       ),
       actions: [
         IconButton(
