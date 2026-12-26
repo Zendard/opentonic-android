@@ -87,17 +87,19 @@ class OpenTonicAPI {
       headers: {HttpHeaders.authorizationHeader: "Basic $_authToken"},
     );
 
-    Future<NetworkStatus> networkStatusFuture = responseFuture.then((response) {
-      if (response.statusCode != 200) return NetworkStatus.error;
+    Future<NetworkStatus> networkStatusFuture = responseFuture
+        .then((response) {
+          if (response.statusCode != 200) return NetworkStatus.error;
 
-      DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
+          DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
 
-      if (data == null) return NetworkStatus.unChanged;
+          if (data == null) return NetworkStatus.unChanged;
 
-      return response.body == data.file.toString()
-          ? NetworkStatus.unChanged
-          : NetworkStatus.changed;
-    });
+          return response.body == data.file.toString()
+              ? NetworkStatus.unChanged
+              : NetworkStatus.changed;
+        })
+        .catchError((_) => NetworkStatus.error);
 
     if (data != null && !noCache) {
       return RequestResult(
