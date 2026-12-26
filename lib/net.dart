@@ -59,19 +59,21 @@ class OpenTonicAPI {
 
     final openTonicAPI = OpenTonicAPI(serverUrl, username, password);
 
+    late String version;
     try {
-      var version = (await openTonicAPI._getRequest("version")).data;
-      if (version != supportedOpentonicVersion) {
-        throw Exception(
-          """Unsupported Opentonic Version. Please make sure both the server and the app are updated.
-        Server version: $version != Supported version: $supportedOpentonicVersion""",
-        );
-      }
-
-      return openTonicAPI;
+      version = (await openTonicAPI._getRequest("version")).data;
     } catch (e) {
-      throw Exception(e);
+      version = "1.0.0";
     }
+
+    if (version != supportedOpentonicVersion) {
+      throw Exception(
+        """Unsupported Opentonic Version. Please make sure both the server and the app are updated.
+        Server version: $version != Supported version: $supportedOpentonicVersion""",
+      );
+    }
+
+    return openTonicAPI;
   }
 
   Future<RequestResult<String>> _getRequest(
