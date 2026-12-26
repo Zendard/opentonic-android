@@ -7,6 +7,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'main.dart';
 
+const supportedOpentonicVersion = "1.0.0";
+
 class OpenTonicAPI {
   final String _serverUrl;
   late String _authToken;
@@ -15,12 +17,25 @@ class OpenTonicAPI {
   OpenTonicAPI(this._serverUrl, this.username, String password) {
     _authToken = base64UrlEncode(utf8.encode("$username:$password"));
   }
+
   static Future<OpenTonicAPI> fromSharedPrefs() async {
     final prefs = await SharedPreferences.getInstance();
     final serverUrl = prefs.getString("server-url")!;
     final username = prefs.getString("username")!;
     final password = prefs.getString("password")!;
-    return OpenTonicAPI(serverUrl, username, password);
+
+    final openTonicAPI = OpenTonicAPI(serverUrl, username, password);
+
+    var versionMaybe = (await openTonicAPI._getRequest("version")).body;
+    String version = versionMaybe != null ? versionMaybe! : "1.0.0";
+    if (version != supportedOpentonicVersion) {
+      throw Exception(
+        """Unsupported Opentonic Version. Please make sure both the server and the app are updated.
+        Server version: $version != Supported version: $supportedOpentonicVersion""",
+      );
+    }
+
+    return openTonicAPI;
   }
 
   Future<dynamic> _getRequest(String path) async {

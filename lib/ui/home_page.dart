@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:opentonic/main.dart';
 import 'package:opentonic/net.dart';
@@ -34,11 +33,9 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
             pageState = PageState.error(e);
           });
         }
-      } catch (_) {
+      } catch (e) {
         setState(() {
-          pageState = PageState.error(
-            "Please set a server url in the settings",
-          );
+          pageState = PageState.error(e);
         });
       }
     }();
