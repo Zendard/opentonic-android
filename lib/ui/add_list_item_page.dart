@@ -39,7 +39,7 @@ class _AddListItemPageState extends State<AddListItemPage>
     if (!context.mounted) return;
     final colorScheme = ColorScheme.of(context);
 
-    for (var category in categoriesLocal) {
+    for (var category in categoriesLocal.data) {
       categories[category.id] = await CategoryUI.fromCategory(
         category,
         colorScheme.primary,
@@ -63,7 +63,7 @@ class _AddListItemPageState extends State<AddListItemPage>
   Future<void> updateSuggestions(int listId, String query) async {
     final suggestionsLocal = await openTonicAPI.queryProducts(listId, query);
     setState(() {
-      suggestions = suggestionsLocal;
+      suggestions = suggestionsLocal.data;
     });
   }
 

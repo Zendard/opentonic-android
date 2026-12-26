@@ -48,8 +48,8 @@ class CategoryUI {
   ) async {
     final category = await openTonicAPI.getCategory(listId, categoryId);
     late Widget iconLocal;
-    if (category.iconId != null) {
-      final iconStr = await openTonicAPI.getIcon(category.iconId!);
+    if (category.data.iconId != null) {
+      final iconStr = await openTonicAPI.getIcon(category.data.iconId!);
 
       final iconFilter = ColorFilter.mode(iconFill, BlendMode.srcIn);
       iconLocal = SvgPicture.string(iconStr, colorFilter: iconFilter);
@@ -57,7 +57,7 @@ class CategoryUI {
       iconLocal = Icon(Icons.category);
     }
 
-    return CategoryUI(category: category, icon: iconLocal);
+    return CategoryUI(category: category.data, icon: iconLocal);
   }
 
   static Future<CategoryUI> fromCategory(
@@ -105,7 +105,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
     user = prefs.getString("username");
     openTonicAPI = await OpenTonicAPI.fromSharedPrefs();
 
-    list = await openTonicAPI.getList(widget.listId);
+    list = (await openTonicAPI.getList(widget.listId)).data;
 
     setState(() {
       pageState = PageState.ready();
@@ -116,7 +116,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
       List<ListItemUI> listItemsUI = List.empty(growable: true);
       if (!context.mounted) return;
 
-      for (var listItem in localListItems) {
+      for (var listItem in localListItems.data) {
         final listItemUI = ListItemUI.fromListItem(widget.listId, listItem);
         listItemsUI.add(listItemUI);
       }
@@ -128,13 +128,13 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
 
     () async {
       final localCategories = await openTonicAPI.getCategories(widget.listId);
-      localCategories.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
+      localCategories.data.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
 
       HashMap<int, CategoryUI> categoriesUI = HashMap();
       if (!context.mounted) return;
       final colorScheme = ColorScheme.of(context);
 
-      for (var category in localCategories) {
+      for (var category in localCategories.data) {
         categoriesUI[category.id] = await CategoryUI.fromCategory(
           category,
           colorScheme.primary,
@@ -272,7 +272,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
 
                     final localListItemUI = ListItemUI.fromListItem(
                       widget.listId,
-                      listItem,
+                      listItem.data,
                     );
 
                     setState(() {
@@ -309,7 +309,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
 
                             final localListItemUI = ListItemUI.fromListItem(
                               widget.listId,
-                              listItem,
+                              listItem.data,
                             );
 
                             setState(() {

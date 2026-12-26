@@ -9,6 +9,27 @@ import 'main.dart';
 
 const supportedOpentonicVersion = "1.0.0";
 
+enum NetworkStatus { error, changed, unChanged, loading }
+
+bool networkStatusIsSuccess(NetworkStatus networkStatus) {
+  return networkStatus == NetworkStatus.changed ||
+      networkStatus == NetworkStatus.unChanged;
+}
+
+class RequestResult<dataType> {
+  final dataType data;
+  final bool fromCache;
+  final Future<NetworkStatus> networkStatus;
+
+  RequestResult(this.data, this.fromCache, this.networkStatus);
+
+  RequestResult<newDataType> mapData<newDataType>(
+    newDataType Function(dynamic e) toNewData,
+  ) {
+    return RequestResult(toNewData(data), fromCache, networkStatus);
+  }
+}
+
 class OpenTonicAPI {
   final String _serverUrl;
   late String _authToken;
@@ -26,7 +47,7 @@ class OpenTonicAPI {
 
     final openTonicAPI = OpenTonicAPI(serverUrl, username, password);
 
-    var versionMaybe = (await openTonicAPI._getRequest("version")).body;
+    var versionMaybe = (await openTonicAPI._getRequest("version")).data;
     String version = versionMaybe != null ? versionMaybe! : "1.0.0";
     if (version != supportedOpentonicVersion) {
       throw Exception(
@@ -38,12 +59,46 @@ class OpenTonicAPI {
     return openTonicAPI;
   }
 
-  Future<dynamic> _getRequest(String path) async {
-    final response = http.get(
+  Future<RequestResult<String>> _getRequest(
+    String path, [
+    bool? noCacheOption,
+  ]) async {
+    final noCache = noCacheOption ?? false;
+    var data = await DefaultCacheManager().getFileFromCache(path);
+    final responseFuture = http.get(
       Uri.parse("$_serverUrl/api/$path"),
       headers: {HttpHeaders.authorizationHeader: "Basic $_authToken"},
     );
-    return response;
+
+    Future<NetworkStatus> networkStatusFuture = responseFuture.then((response) {
+      if (response.statusCode != 200) return NetworkStatus.error;
+
+      DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
+
+      if (data == null) return NetworkStatus.unChanged;
+
+      return response.body == data.file.toString()
+          ? NetworkStatus.unChanged
+          : NetworkStatus.changed;
+    });
+
+    if (data != null && !noCache) {
+      return RequestResult(
+        data.file.readAsStringSync(),
+        true,
+        networkStatusFuture,
+      );
+    }
+
+    final response = await responseFuture;
+
+    if (response.statusCode != 200) {
+      throw Exception(
+        "Failed to fetch $path: ${response.statusCode}, ${response.body}",
+      );
+    }
+
+    return RequestResult(response.body, false, networkStatusFuture);
   }
 
   Future<dynamic> _postRequest(String path, Object? body) async {
@@ -78,16 +133,15 @@ class OpenTonicAPI {
     return response;
   }
 
-  Future<List<OpenTonicList>> getLists() async {
-    final response = await _getRequest("lists");
-
-    if (response.statusCode == 200) {
-      var strList = List.from(jsonDecode(response.body));
-      return strList.map((str) => OpenTonicList.fromJson(str)).toList();
-    } else {
-      throw Exception(
-        "Failed to fetch lists: ${response.statusCode}, ${response.body}",
-      );
+  Future<RequestResult<List<OpenTonicList>>> getLists() async {
+    try {
+      final response = await _getRequest("lists");
+      return response.mapData((data) {
+        var strList = List.from(jsonDecode(data));
+        return strList.map((str) => OpenTonicList.fromJson(str)).toList();
+      });
+    } catch (e) {
+      throw Exception("Failed to fetch lists: $e");
     }
   }
 
@@ -104,16 +158,15 @@ class OpenTonicAPI {
     }
   }
 
-  Future<OpenTonicList> getList(int listId) async {
-    final response = await _getRequest("lists/$listId");
+  Future<RequestResult<OpenTonicList>> getList(int listId) async {
+    try {
+      final response = await _getRequest("lists/$listId");
 
-    if (response.statusCode == 200) {
-      var json = jsonDecode(response.body);
-      return OpenTonicList.fromJson(json);
-    } else {
-      throw Exception(
-        "Failed to fetch list: ${response.statusCode}, ${response.body}",
+      return response.mapData(
+        (data) => OpenTonicList.fromJson(jsonDecode(data)),
       );
+    } catch (e) {
+      throw Exception("Failed to fetch list: $e");
     }
   }
 
@@ -149,16 +202,17 @@ class OpenTonicAPI {
     }
   }
 
-  Future<List<OpenTonicListItem>> getListItems(int listId) async {
-    final response = await _getRequest("lists/$listId/items");
-
-    if (response.statusCode == 200) {
-      var strList = List.from(jsonDecode(response.body));
-      return strList.map((str) => OpenTonicListItem.fromJson(str)).toList();
-    } else {
-      throw Exception(
-        "Failed to fetch listItems: ${response.statusCode}, ${response.body}",
-      );
+  Future<RequestResult<List<OpenTonicListItem>>> getListItems(
+    int listId,
+  ) async {
+    try {
+      final response = await _getRequest("lists/$listId/items");
+      return response.mapData((data) {
+        var strList = List.from(jsonDecode(data));
+        return strList.map((str) => OpenTonicListItem.fromJson(str)).toList();
+      });
+    } catch (e) {
+      throw Exception("Failed to fetch listItems: $e");
     }
   }
 
@@ -180,16 +234,17 @@ class OpenTonicAPI {
     }
   }
 
-  Future<OpenTonicListItem> getListItem(int listId, int listItemId) async {
-    final response = await _getRequest("lists/$listId/items/$listItemId");
-
-    if (response.statusCode == 200) {
-      var json = jsonDecode(response.body);
-      return OpenTonicListItem.fromJson(json);
-    } else {
-      throw Exception(
-        "Failed to fetch listItem: ${response.statusCode}, ${response.body}",
+  Future<RequestResult<OpenTonicListItem>> getListItem(
+    int listId,
+    int listItemId,
+  ) async {
+    try {
+      final response = await _getRequest("lists/$listId/items/$listItemId");
+      return response.mapData(
+        (data) => OpenTonicListItem.fromJson(jsonDecode(data)),
       );
+    } catch (e) {
+      throw Exception("Failed to fetch listItem: $e");
     }
   }
 
@@ -224,42 +279,44 @@ class OpenTonicAPI {
     }
   }
 
-  Future<List<OpenTonicProduct>> queryProducts(int listId, String query) async {
-    final response = await _getRequest("lists/$listId/products?q=$query");
-
-    if (response.statusCode == 200) {
-      var strList = List.from(jsonDecode(response.body));
-      return strList.map((str) => OpenTonicProduct.fromJson(str)).toList();
-    } else {
-      throw Exception(
-        "Failed to query products: ${response.statusCode}, ${response.body}",
-      );
+  Future<RequestResult<List<OpenTonicProduct>>> queryProducts(
+    int listId,
+    String query,
+  ) async {
+    try {
+      final response = await _getRequest("lists/$listId/products?q=$query");
+      return response.mapData((data) {
+        var strList = List.from(jsonDecode(data));
+        return strList.map((str) => OpenTonicProduct.fromJson(str)).toList();
+      });
+    } catch (e) {
+      throw Exception("Failed to query products: $e");
     }
   }
 
-  Future<List<OpenTonicProduct>> getProducts(int listId) async {
-    final response = await _getRequest("lists/$listId/products");
-
-    if (response.statusCode == 200) {
-      var strList = List.from(jsonDecode(response.body));
-      return strList.map((str) => OpenTonicProduct.fromJson(str)).toList();
-    } else {
-      throw Exception(
-        "Failed to fetch products: ${response.statusCode}, ${response.body}",
-      );
+  Future<RequestResult<List<OpenTonicProduct>>> getProducts(int listId) async {
+    try {
+      final response = await _getRequest("lists/$listId/products");
+      return response.mapData((data) {
+        var strList = List.from(jsonDecode(data));
+        return strList.map((str) => OpenTonicProduct.fromJson(str)).toList();
+      });
+    } catch (e) {
+      throw Exception("Failed to fetch products: $e");
     }
   }
 
-  Future<OpenTonicProduct> getProduct(int listId, int productId) async {
-    final response = await _getRequest("lists/$listId/products/$productId");
-
-    if (response.statusCode == 200) {
-      var json = jsonDecode(response.body);
-      return OpenTonicProduct.fromJson(json);
-    } else {
-      throw Exception(
-        "Failed to fetch product: ${response.statusCode}, ${response.body}",
+  Future<RequestResult<OpenTonicProduct>> getProduct(
+    int listId,
+    int productId,
+  ) async {
+    try {
+      final response = await _getRequest("lists/$listId/products/$productId");
+      return response.mapData(
+        (data) => OpenTonicProduct.fromJson(jsonDecode(data)),
       );
+    } catch (e) {
+      throw Exception("Failed to fetch product: $e");
     }
   }
 
@@ -296,29 +353,33 @@ class OpenTonicAPI {
     }
   }
 
-  Future<List<OpenTonicCategory>> getCategories(int listId) async {
-    final response = await _getRequest("lists/$listId/categories");
-
-    if (response.statusCode == 200) {
-      var strList = List.from(jsonDecode(response.body));
-      return strList.map((str) => OpenTonicCategory.fromJson(str)).toList();
-    } else {
-      throw Exception(
-        "Failed to fetch categories: ${response.statusCode}, ${response.body}",
-      );
+  Future<RequestResult<List<OpenTonicCategory>>> getCategories(
+    int listId,
+  ) async {
+    try {
+      final response = await _getRequest("lists/$listId/categories");
+      return response.mapData((data) {
+        var strList = List.from(jsonDecode(data));
+        return strList.map((str) => OpenTonicCategory.fromJson(str)).toList();
+      });
+    } catch (e) {
+      throw Exception("Failed to fetch categories: $e");
     }
   }
 
-  Future<OpenTonicCategory> getCategory(int listId, int categoryId) async {
-    final response = await _getRequest("lists/$listId/categories/$categoryId");
-
-    if (response.statusCode == 200) {
-      var json = jsonDecode(response.body);
-      return OpenTonicCategory.fromJson(json);
-    } else {
-      throw Exception(
-        "Failed to fetch category: ${response.statusCode}, ${response.body}",
+  Future<RequestResult<OpenTonicCategory>> getCategory(
+    int listId,
+    int categoryId,
+  ) async {
+    try {
+      final response = await _getRequest(
+        "lists/$listId/categories/$categoryId",
       );
+      return response.mapData(
+        (data) => OpenTonicCategory.fromJson(jsonDecode(data)),
+      );
+    } catch (e) {
+      throw Exception("Failed to fetch category: $e");
     }
   }
 

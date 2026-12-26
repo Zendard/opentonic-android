@@ -26,7 +26,7 @@ class _ListCategoriesPageState extends State<ListCategoriesPage>
   void initStateAsync(BuildContext context) async {
     try {
       openTonicAPI = await OpenTonicAPI.fromSharedPrefs();
-      categories = await openTonicAPI.getCategories(widget.listId);
+      categories = (await openTonicAPI.getCategories(widget.listId)).data;
       categories.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
       setState(() {
         pageState = PageState.ready();

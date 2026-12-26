@@ -14,8 +14,9 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with OpenTonicPageState {
   late OpenTonicAPI openTonicAPI;
-  late List<OpenTonicList> lists;
+  late RequestResult<List<OpenTonicList>> lists;
   final addListNameController = TextEditingController();
+  NetworkStatus networkStatus = NetworkStatus.loading;
 
   @override
   void initState() {
@@ -27,6 +28,11 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
           lists = await openTonicAPI.getLists();
           setState(() {
             pageState = PageState.ready();
+          });
+          lists.networkStatus.then((newStatus) {
+            setState(() {
+              networkStatus = newStatus;
+            });
           });
         } catch (e) {
           setState(() {
@@ -44,6 +50,7 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
   void refreshLists() async {
     setState(() {
       pageState = PageState.loading();
+      networkStatus = NetworkStatus.loading;
     });
 
     try {
@@ -51,6 +58,11 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
       lists = await openTonicAPI.getLists();
       setState(() {
         pageState = PageState.ready();
+      });
+      lists.networkStatus.then((newStatus) {
+        setState(() {
+          networkStatus = newStatus;
+        });
       });
     } catch (e) {
       setState(() {
@@ -62,7 +74,21 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
   @override
   AppBar buildAppBar(BuildContext context) {
     return AppBar(
-      title: const Text("OpenTonic"),
+      title: Row(
+        spacing: 16,
+        children: [
+          const Text("OpenTonic"),
+          SizedBox.square(
+            dimension: 32,
+            child: switch (networkStatus) {
+              NetworkStatus.loading => CircularProgressIndicator(),
+              NetworkStatus.unChanged ||
+              NetworkStatus.changed => Icon(Icons.cloud),
+              NetworkStatus.error => Icon(Icons.cloud_off),
+            },
+          ),
+        ],
+      ),
       actions: [
         IconButton(
           icon: Icon(Icons.settings),
@@ -93,7 +119,7 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
     return Scaffold(
       appBar: buildAppBar(context),
       body: () {
-        var listItems = lists.map((list) {
+        List<Widget> listItems = lists.data.map((list) {
           return Card(
             child: ListTile(
               title: Text(list.name),
@@ -117,18 +143,21 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
           child: ListView(children: listItems),
         );
       }(),
-      floatingActionButton: FloatingActionButton(
-        child: Icon(Icons.add),
-        onPressed: () async {
-          final changed =
-              await showDialog(
-                context: context,
-                builder: (context) => AddListPage(),
-              ) ??
-              false;
-          if (changed) refreshLists();
-        },
-      ),
+      floatingActionButton: () {
+        if (!networkStatusIsSuccess(networkStatus)) return null;
+        return FloatingActionButton(
+          child: Icon(Icons.add),
+          onPressed: () async {
+            final changed =
+                await showDialog(
+                  context: context,
+                  builder: (context) => AddListPage(),
+                ) ??
+                false;
+            if (changed) refreshLists();
+          },
+        );
+      }(),
     );
   }
 }

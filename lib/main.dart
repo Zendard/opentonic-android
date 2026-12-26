@@ -45,7 +45,7 @@ class PageState {
 }
 
 mixin OpenTonicPageState {
-  var pageState = PageState.loading();
+  PageState pageState = PageState.loading();
 
   Widget buildReady(BuildContext context) {
     return Scaffold(appBar: AppBar());

@@ -40,9 +40,9 @@ class _ListSettingsPageState extends State<ListSettingsPage>
     try {
       final listLocal = await openTonicAPI.getList(widget.listId);
       setState(() {
-        list = listLocal;
+        list = listLocal.data;
         pageState = PageState.ready();
-        users = listLocal.users;
+        users = listLocal.data.users;
       });
 
       listNameController.text = list.name;
