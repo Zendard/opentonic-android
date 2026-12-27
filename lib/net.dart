@@ -99,7 +99,8 @@ class OpenTonicAPI {
               ? NetworkStatus.unChanged
               : NetworkStatus.changed;
         })
-        .catchError((_) => NetworkStatus.error);
+        .catchError((_) => NetworkStatus.error)
+        .timeout(Duration(seconds: 3), onTimeout: () => NetworkStatus.error);
 
     if (data != null && !noCache) {
       return RequestResult(
