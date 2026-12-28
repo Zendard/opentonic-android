@@ -10,35 +10,130 @@ import 'main.dart';
 
 const supportedOpentonicVersion = "1.0.0";
 
-enum NetworkStatus { error, changed, unChanged, loading }
+enum NetworkStatusState { unChanged, changed, error, loading }
 
-bool networkStatusIsSuccess(NetworkStatus networkStatus) {
-  return networkStatus == NetworkStatus.changed ||
-      networkStatus == NetworkStatus.unChanged;
-}
+class NetworkStatus<dataType> {
+  final NetworkStatusState _state;
+  final dataType? _data;
+  final dynamic _error;
 
-Widget networkStatusWidget(NetworkStatus networkStatus) {
-  return SizedBox.square(
-    dimension: 32,
-    child: switch (networkStatus) {
-      NetworkStatus.loading => CircularProgressIndicator(),
-      NetworkStatus.unChanged || NetworkStatus.changed => Icon(Icons.cloud),
-      NetworkStatus.error => Icon(Icons.cloud_off),
-    },
-  );
+  NetworkStatus(this._state, this._data, this._error);
+
+  NetworkStatus.unChanged(this._data)
+    : _state = NetworkStatusState.unChanged,
+      _error = null;
+  NetworkStatus.changed(this._data)
+    : _state = NetworkStatusState.changed,
+      _error = null;
+  NetworkStatus.error(dynamic error)
+    : _state = NetworkStatusState.error,
+      _data = null,
+      _error = error;
+  NetworkStatus.loading()
+    : _state = NetworkStatusState.loading,
+      _data = null,
+      _error = null;
+
+  bool isUnChanged() => _state == NetworkStatusState.unChanged;
+  bool isChanged() => _state == NetworkStatusState.changed;
+  bool isError() => _state == NetworkStatusState.error;
+  bool isLoading() => _state == NetworkStatusState.loading;
+  bool isSuccess() =>
+      _state == NetworkStatusState.changed ||
+      _state == NetworkStatusState.unChanged;
+
+  NetworkStatusState getState() => _state;
+
+  dataType? getData() {
+    if (_state == NetworkStatusState.changed ||
+        _state == NetworkStatusState.unChanged) {
+      return _data;
+    }
+    return null;
+  }
+
+  Error? getError() {
+    if (_state == NetworkStatusState.error) return _error;
+    return null;
+  }
+
+  static Widget asWidget(NetworkStatus status) {
+    return SizedBox.square(
+      dimension: 32,
+      child: switch (status._state) {
+        NetworkStatusState.loading => CircularProgressIndicator(),
+        NetworkStatusState.unChanged ||
+        NetworkStatusState.changed => Icon(Icons.cloud),
+        NetworkStatusState.error => Icon(Icons.cloud_off),
+      },
+    );
+  }
+
+  NetworkStatus<newDataType> mapData<newDataType>(
+    newDataType Function(dataType data) toNewData,
+  ) {
+    if (_data == null) {
+      return NetworkStatus(_state, null, _error);
+    }
+    return NetworkStatus<newDataType>(_state, toNewData(_data), _error);
+  }
 }
 
 class RequestResult<dataType> {
   final dataType data;
   final bool fromCache;
-  final Future<NetworkStatus> networkStatus;
+  final Future<NetworkStatus<dataType>> networkStatus;
+  static const networkTimeout = Duration(seconds: 1);
 
   RequestResult(this.data, this.fromCache, this.networkStatus);
 
   RequestResult<newDataType> mapData<newDataType>(
-    newDataType Function(dynamic e) toNewData,
+    newDataType Function(dataType e) toNewData,
   ) {
-    return RequestResult(toNewData(data), fromCache, networkStatus);
+    return RequestResult<newDataType>(
+      toNewData(data),
+      fromCache,
+      networkStatus.then((status) => status.mapData(toNewData)),
+    ).onError(() {});
+  }
+
+  RequestResult<dataType> onError(void Function() onError) {
+    final newNetworkStatus = networkStatus
+        .onError((e, _) {
+          onError();
+          return NetworkStatus.error(e);
+        })
+        .catchError((e) {
+          onError();
+          return NetworkStatus<dataType>.error(e);
+        })
+        .timeout(networkTimeout);
+    return RequestResult(data, fromCache, newNetworkStatus);
+  }
+
+  RequestResult<dataType> onChanged(void Function(dataType newData) onChanged) {
+    final newNetworkStatus = networkStatus.then((status) {
+      final data = status.getData();
+      if (status.isChanged() && data != null) {
+        onChanged(data);
+      }
+      return status;
+    });
+
+    return RequestResult(data, fromCache, newNetworkStatus);
+  }
+
+  RequestResult<dataType> onSuccess(
+    void Function(NetworkStatus<dataType> networkStatusArg) onChanged,
+  ) {
+    final newNetworkStatus = networkStatus.then((status) {
+      if (status.isSuccess()) {
+        onChanged(status);
+      }
+      return status;
+    });
+
+    return RequestResult(data, fromCache, newNetworkStatus);
   }
 }
 
@@ -53,27 +148,27 @@ class OpenTonicAPI {
 
   static Future<OpenTonicAPI> fromSharedPrefs() async {
     final prefs = await SharedPreferences.getInstance();
-    final serverUrl = prefs.getString("server-url")!;
-    final username = prefs.getString("username")!;
-    final password = prefs.getString("password")!;
+    try {
+      final serverUrl = prefs.getString("server-url")!;
+      final username = prefs.getString("username")!;
+      final password = prefs.getString("password")!;
 
-    final openTonicAPI = OpenTonicAPI(serverUrl, username, password);
+      final openTonicAPI = OpenTonicAPI(serverUrl, username, password);
+      return openTonicAPI;
+    } catch (_) {
+      throw Exception("Please set a server url, username and password");
+    }
+  }
 
+  Future<bool> checkversion() async {
     late String version;
     try {
-      version = (await openTonicAPI._getRequest("version")).data;
+      version = (await _getRequest("version")).data;
     } catch (e) {
       version = "1.0.0";
     }
 
-    if (version != supportedOpentonicVersion) {
-      throw Exception(
-        """Unsupported Opentonic Version. Please make sure both the server and the app are updated.
-        Server version: $version != Supported version: $supportedOpentonicVersion""",
-      );
-    }
-
-    return openTonicAPI;
+    return version == supportedOpentonicVersion;
   }
 
   Future<RequestResult<String>> _getRequest(
@@ -87,38 +182,43 @@ class OpenTonicAPI {
       headers: {HttpHeaders.authorizationHeader: "Basic $_authToken"},
     );
 
-    Future<NetworkStatus> networkStatusFuture = responseFuture
-        .then((response) {
-          if (response.statusCode != 200) return NetworkStatus.error;
+    // If nothing in cache, wait for network
+    if (noCache || data == null) {
+      final response = await responseFuture;
+      if (response.statusCode != 200) {
+        throw Exception(
+          "Failed to fetch $path: ${response.statusCode}, ${response.body}",
+        );
+      }
 
-          DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
+      DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
 
-          if (data == null) return NetworkStatus.unChanged;
-
-          return response.body == data.file.toString()
-              ? NetworkStatus.unChanged
-              : NetworkStatus.changed;
-        })
-        .catchError((_) => NetworkStatus.error)
-        .timeout(Duration(seconds: 3), onTimeout: () => NetworkStatus.error);
-
-    if (data != null && !noCache) {
       return RequestResult(
-        data.file.readAsStringSync(),
-        true,
-        networkStatusFuture,
+        response.body,
+        false,
+        Future.syncValue(NetworkStatus.changed(response.body)),
       );
     }
 
-    final response = await responseFuture;
+    String dataString = data.file.readAsStringSync();
 
-    if (response.statusCode != 200) {
-      throw Exception(
-        "Failed to fetch $path: ${response.statusCode}, ${response.body}",
-      );
-    }
+    Future<NetworkStatus<String>> networkStatusFuture = responseFuture.then((
+      response,
+    ) {
+      if (response.statusCode != 200) {
+        return NetworkStatus.error(
+          "Statuscode:${response.statusCode}: ${response.body}",
+        );
+      }
 
-    return RequestResult(response.body, false, networkStatusFuture);
+      DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
+
+      return response.body == dataString
+          ? NetworkStatus.unChanged(response.body)
+          : NetworkStatus.changed(response.body);
+    });
+
+    return RequestResult(dataString, true, networkStatusFuture);
   }
 
   Future<dynamic> _postRequest(String path, Object? body) async {

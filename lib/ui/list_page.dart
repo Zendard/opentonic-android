@@ -85,7 +85,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
   HashMap<int, CategoryUI>? categories;
   late OpenTonicAPI openTonicAPI;
   late String? user;
-  NetworkStatus networkStatus = NetworkStatus.loading;
+  NetworkStatus networkStatus = NetworkStatus.loading();
 
   @override
   void initState() {
@@ -93,6 +93,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
     initStateAsync(context).catchError((e) {
       setState(() {
         pageState = PageState.error(e);
+        networkStatus = NetworkStatus.error(e);
       });
     });
   }
@@ -101,26 +102,60 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
     setState(() {
       listItems = null;
       categories = null;
-      networkStatus = NetworkStatus.loading;
+      networkStatus = NetworkStatus.loading();
+      pageState = PageState.loading();
     });
     final prefs = await SharedPreferences.getInstance();
     user = prefs.getString("username");
     openTonicAPI = await OpenTonicAPI.fromSharedPrefs();
 
-    final listResult = (await openTonicAPI.getList(widget.listId));
-    list = listResult.data;
-    listResult.networkStatus.then((newStatus) {
-      setState(() {
-        networkStatus = newStatus;
-      });
-    });
+    final listResult = (await openTonicAPI.getList(widget.listId))
+        .onChanged((newList) {
+          setState(() {
+            list = newList;
+          });
+        })
+        .onSuccess((status) {
+          setState(() {
+            networkStatus = status;
+          });
+        })
+        .onError(() {
+          setState(() {
+            networkStatus = NetworkStatus.error("");
+          });
+        });
 
     setState(() {
+      list = listResult.data;
       pageState = PageState.ready();
     });
 
     () async {
-      final localListItems = await openTonicAPI.getListItems(widget.listId);
+      final localListItems = (await openTonicAPI.getListItems(widget.listId))
+          .onError(() {
+            setState(() {
+              networkStatus = NetworkStatus.error("Failed to get listItems");
+            });
+          })
+          .onChanged((localListItems) {
+            setState(() {
+              List<ListItemUI> listItemsUI = List.empty(growable: true);
+              if (!context.mounted) return;
+
+              for (var listItem in localListItems) {
+                final listItemUI = ListItemUI.fromListItem(
+                  widget.listId,
+                  listItem,
+                );
+                listItemsUI.add(listItemUI);
+              }
+              listItems = listItemsUI;
+              setState(() {
+                listItems;
+              });
+            });
+          });
       List<ListItemUI> listItemsUI = List.empty(growable: true);
       if (!context.mounted) return;
 
@@ -135,7 +170,40 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
     }();
 
     () async {
-      final localCategories = await openTonicAPI.getCategories(widget.listId);
+      final localCategories = (await openTonicAPI.getCategories(widget.listId))
+          .onError(() {
+            setState(() {
+              networkStatus = NetworkStatus.error("Failed to get categories");
+            });
+          })
+          .onChanged((localCategories) async {
+            localCategories.sort(
+              (a, b) => a.orderIndex.compareTo(b.orderIndex),
+            );
+
+            HashMap<int, CategoryUI> categoriesUI = HashMap();
+            if (!context.mounted) return;
+            final colorScheme = ColorScheme.of(context);
+
+            for (var category in localCategories) {
+              try {
+                categoriesUI[category.id] = await CategoryUI.fromCategory(
+                  category,
+                  colorScheme.primary,
+                  openTonicAPI,
+                );
+              } catch (e) {
+                setState(() {
+                  pageState = PageState.error(e);
+                });
+              }
+            }
+
+            categories = categoriesUI;
+            setState(() {
+              categories;
+            });
+          });
       localCategories.data.sort((a, b) => a.orderIndex.compareTo(b.orderIndex));
 
       HashMap<int, CategoryUI> categoriesUI = HashMap();
@@ -143,11 +211,18 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
       final colorScheme = ColorScheme.of(context);
 
       for (var category in localCategories.data) {
-        categoriesUI[category.id] = await CategoryUI.fromCategory(
-          category,
-          colorScheme.primary,
-          openTonicAPI,
-        );
+        try {
+          categoriesUI[category.id] = await CategoryUI.fromCategory(
+            category,
+            colorScheme.primary,
+            openTonicAPI,
+          );
+        } catch (e) {
+          categoriesUI[category.id] = CategoryUI(
+            category: category,
+            icon: Icon(Icons.cloud_off),
+          );
+        }
       }
 
       categories = categoriesUI;
@@ -197,7 +272,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
                         icon: Center(
                           child: categories![listItem.categoryId]!.icon,
                         ),
-                        onPressed: !networkStatusIsSuccess(networkStatus)
+                        onPressed: !networkStatus.isSuccess()
                             ? null
                             : () => _showChangeCategoryDialog(
                                 listItemIndex,
@@ -223,7 +298,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
                   backgroundColor: ColorScheme.of(context).error,
                 ),
 
-                onPressed: !networkStatusIsSuccess(networkStatus)
+                onPressed: !networkStatus.isSuccess()
                     ? null
                     : () async {
                         setState(() {
@@ -407,12 +482,12 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
             Text(list.name),
             SizedBox.square(
               dimension: 32,
-              child: networkStatusWidget(networkStatus),
+              child: NetworkStatus.asWidget(networkStatus),
             ),
           ],
         ),
         actions: () {
-          if (list.owner != user || !networkStatusIsSuccess(networkStatus)) {
+          if (list.owner != user || !networkStatus.isSuccess()) {
             return null;
           }
           return [
@@ -485,7 +560,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
           ];
         }(),
       ),
-      floatingActionButton: !networkStatusIsSuccess(networkStatus)
+      floatingActionButton: !networkStatus.isSuccess()
           ? null
           : FloatingActionButton(
               onPressed: () async {
@@ -539,7 +614,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
                       color: Theme.of(context).colorScheme.onError,
                     ),
                   ),
-                  confirmDismiss: !networkStatusIsSuccess(networkStatus)
+                  confirmDismiss: !networkStatus.isSuccess()
                       ? (_) async {
                           return false;
                         }
@@ -576,7 +651,7 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
 
                         return Checkbox(
                           value: listItems![i].state == ListItemState.checked,
-                          onChanged: !networkStatusIsSuccess(networkStatus)
+                          onChanged: !networkStatus.isSuccess()
                               ? null
                               : (_) async {
                                   _checkListItem(i);

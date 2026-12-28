@@ -14,61 +14,50 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> with OpenTonicPageState {
   late OpenTonicAPI openTonicAPI;
-  late RequestResult<List<OpenTonicList>> lists;
+  late RequestResult<List<OpenTonicList>> listsRequest;
+  late List<OpenTonicList> lists;
   final addListNameController = TextEditingController();
-  NetworkStatus networkStatus = NetworkStatus.loading;
+  NetworkStatus networkStatus = NetworkStatus.loading();
 
   @override
   void initState() {
     super.initState();
-    () async {
-      try {
-        openTonicAPI = await OpenTonicAPI.fromSharedPrefs();
-        try {
-          lists = await openTonicAPI.getLists();
-          setState(() {
-            pageState = PageState.ready();
-          });
-          lists.networkStatus.then((newStatus) {
-            setState(() {
-              networkStatus = newStatus;
-            });
-          });
-        } catch (e) {
-          setState(() {
-            pageState = PageState.error(e);
-          });
-        }
-      } catch (e) {
-        setState(() {
-          pageState = PageState.error(e);
-        });
-      }
-    }();
-  }
-
-  void refreshLists() async {
-    setState(() {
-      pageState = PageState.loading();
-      networkStatus = NetworkStatus.loading;
-    });
-
-    try {
-      openTonicAPI = await OpenTonicAPI.fromSharedPrefs();
-      lists = await openTonicAPI.getLists();
-      setState(() {
-        pageState = PageState.ready();
-      });
-      lists.networkStatus.then((newStatus) {
-        setState(() {
-          networkStatus = newStatus;
-        });
-      });
-    } catch (e) {
+    initStateAsync().catchError((e) {
       setState(() {
         pageState = PageState.error(e);
+        networkStatus = NetworkStatus.error(e);
       });
-    }
+    });
+  }
+
+  Future<void> initStateAsync() async {
+    setState(() {
+      pageState = PageState.loading();
+      networkStatus = NetworkStatus.loading();
+    });
+
+    openTonicAPI = await OpenTonicAPI.fromSharedPrefs();
+
+    listsRequest = (await openTonicAPI.getLists())
+        .onChanged((newLists) {
+          setState(() {
+            lists = newLists;
+          });
+        })
+        .onError(() {
+          setState(() {
+            networkStatus = NetworkStatus.error("");
+          });
+        })
+        .onSuccess((newNetworkStatus) {
+          setState(() {
+            networkStatus = newNetworkStatus;
+          });
+        });
+    lists = listsRequest.data;
+    setState(() {
+      pageState = PageState.ready();
+    });
   }
 
   @override
@@ -76,7 +65,10 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
     return AppBar(
       title: Row(
         spacing: 16,
-        children: [const Text("OpenTonic"), networkStatusWidget(networkStatus)],
+        children: [
+          const Text("OpenTonic"),
+          NetworkStatus.asWidget(networkStatus),
+        ],
       ),
       actions: [
         IconButton(
@@ -90,7 +82,7 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
                 false;
 
             if (changed) {
-              refreshLists();
+              initStateAsync();
             }
           },
         ),
@@ -100,7 +92,7 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
 
   @override
   Future<void> onErrorRefresh() async {
-    return refreshLists();
+    return initStateAsync();
   }
 
   @override
@@ -108,7 +100,7 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
     return Scaffold(
       appBar: buildAppBar(context),
       body: () {
-        List<Widget> listItems = lists.data.map((list) {
+        List<Widget> listItems = lists.map((list) {
           return Card(
             child: ListTile(
               title: Text(list.name),
@@ -127,13 +119,13 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
         }).toList();
         return RefreshIndicator(
           onRefresh: () async {
-            refreshLists();
+            initStateAsync();
           },
           child: ListView(children: listItems),
         );
       }(),
       floatingActionButton: () {
-        if (!networkStatusIsSuccess(networkStatus)) return null;
+        if (!networkStatus.isSuccess()) return null;
         return FloatingActionButton(
           child: Icon(Icons.add),
           onPressed: () async {
@@ -143,7 +135,7 @@ class _HomePageState extends State<HomePage> with OpenTonicPageState {
                   builder: (context) => AddListPage(),
                 ) ??
                 false;
-            if (changed) refreshLists();
+            if (changed) initStateAsync();
           },
         );
       }(),
