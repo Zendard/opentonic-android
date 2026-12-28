@@ -49,7 +49,9 @@ class CategoryUI {
     final category = await openTonicAPI.getCategory(listId, categoryId);
     late Widget iconLocal;
     if (category.data.iconId != null) {
-      final iconStr = await openTonicAPI.getIcon(category.data.iconId!);
+      final iconStr = await openTonicAPI
+          .getIcon(category.data.iconId!)
+          .timeout(RequestResult.networkTimeout);
 
       final iconFilter = ColorFilter.mode(iconFill, BlendMode.srcIn);
       iconLocal = SvgPicture.string(iconStr, colorFilter: iconFilter);
@@ -225,9 +227,8 @@ class _ListPageState extends State<ListPage> with OpenTonicPageState {
         }
       }
 
-      categories = categoriesUI;
       setState(() {
-        categories;
+        categories = categoriesUI;
       });
     }();
   }

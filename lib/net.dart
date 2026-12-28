@@ -83,7 +83,7 @@ class RequestResult<dataType> {
   final dataType data;
   final bool fromCache;
   final Future<NetworkStatus<dataType>> networkStatus;
-  static const networkTimeout = Duration(seconds: 1);
+  static const networkTimeout = Duration(seconds: 3);
 
   RequestResult(this.data, this.fromCache, this.networkStatus);
 
@@ -101,11 +101,17 @@ class RequestResult<dataType> {
     final newNetworkStatus = networkStatus
         .onError((e, _) {
           onError();
-          return NetworkStatus.error(e);
+          return NetworkStatus<dataType>.error(e);
         })
         .catchError((e) {
           onError();
           return NetworkStatus<dataType>.error(e);
+        })
+        .then((status) {
+          if (status.getState() == NetworkStatusState.error) {
+            onError();
+          }
+          return status;
         })
         .timeout(networkTimeout);
     return RequestResult(data, fromCache, newNetworkStatus);
@@ -177,48 +183,57 @@ class OpenTonicAPI {
   ]) async {
     final noCache = noCacheOption ?? false;
     var data = await DefaultCacheManager().getFileFromCache(path);
-    final responseFuture = http.get(
-      Uri.parse("$_serverUrl/api/$path"),
-      headers: {HttpHeaders.authorizationHeader: "Basic $_authToken"},
-    );
+    try {
+      final responseFuture = http
+          .get(
+            Uri.parse("$_serverUrl/api/$path"),
+            headers: {HttpHeaders.authorizationHeader: "Basic $_authToken"},
+          )
+          .timeout(Duration(seconds: 1));
 
-    // If nothing in cache, wait for network
-    if (noCache || data == null) {
-      final response = await responseFuture;
-      if (response.statusCode != 200) {
-        throw Exception(
-          "Failed to fetch $path: ${response.statusCode}, ${response.body}",
+      // If nothing in cache, wait for network
+      if (noCache || data == null) {
+        final response = await responseFuture;
+        if (response.statusCode != 200) {
+          throw Exception(
+            "Failed to fetch $path: ${response.statusCode}, ${response.body}",
+          );
+        }
+
+        DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
+
+        return RequestResult(
+          response.body,
+          false,
+          Future.syncValue(NetworkStatus.changed(response.body)),
         );
       }
 
-      DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
+      String dataString = data.file.readAsStringSync();
 
-      return RequestResult(
-        response.body,
-        false,
-        Future.syncValue(NetworkStatus.changed(response.body)),
+      Future<NetworkStatus<String>> networkStatusFuture = responseFuture.then(
+        (response) {
+          if (response.statusCode != 200) {
+            return NetworkStatus.error(
+              "Statuscode:${response.statusCode}: ${response.body}",
+            );
+          }
+
+          DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
+
+          return response.body == dataString
+              ? NetworkStatus.unChanged(response.body)
+              : NetworkStatus.changed(response.body);
+        },
+        onError: (e) {
+          return NetworkStatus<String>.error(e);
+        },
       );
+
+      return RequestResult(dataString, true, networkStatusFuture);
+    } catch (e) {
+      return RequestResult("", true, Future.syncValue(NetworkStatus.error(e)));
     }
-
-    String dataString = data.file.readAsStringSync();
-
-    Future<NetworkStatus<String>> networkStatusFuture = responseFuture.then((
-      response,
-    ) {
-      if (response.statusCode != 200) {
-        return NetworkStatus.error(
-          "Statuscode:${response.statusCode}: ${response.body}",
-        );
-      }
-
-      DefaultCacheManager().putFile(path, response.bodyBytes, key: path);
-
-      return response.body == dataString
-          ? NetworkStatus.unChanged(response.body)
-          : NetworkStatus.changed(response.body);
-    });
-
-    return RequestResult(dataString, true, networkStatusFuture);
   }
 
   Future<dynamic> _postRequest(String path, Object? body) async {
@@ -564,11 +579,11 @@ class OpenTonicAPI {
     final url = "$_serverUrl/static/icons/$iconId";
     final headers = {HttpHeaders.authorizationHeader: "Basic $_authToken"};
     try {
-      final file = await DefaultCacheManager().getSingleFile(
-        url,
-        headers: headers,
-      );
-      return await file.readAsString();
+      final fileFuture = DefaultCacheManager()
+          .getSingleFile(url, key: iconId, headers: headers)
+          .timeout(RequestResult.networkTimeout);
+      final file = await fileFuture;
+      return file.readAsStringSync();
     } catch (e) {
       throw Exception("Failed to get icon: $e, $iconId,$url");
     }
